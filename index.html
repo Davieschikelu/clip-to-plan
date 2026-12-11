@@ -549,15 +549,16 @@ async function buildViaServer(notes){
     try{r=await fetch('/api/plan',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({notes:notes.slice(0,6000),lvl:S.lvl,goal:S.goal,mode:S.mode,days:S.days.length,len:S.len,images})})}
     catch(e){throw{code:'network'}}
-    try{j=await r.json()}catch(e){}
-    if(r.status===404)throw{code:'no_server'};
-    if(!r.ok)throw{code:j.code||'upstream_error'};
+    try{j=await r.json()}catch(e){j=null}
+    if(r.status===404&&!j)throw{code:'no_server'};
+    if(!r.ok)throw{code:(j&&j.code)||(r.status===504?'timeout':'http_'+r.status),detail:j&&j.detail};
     const p=validPlan(j.plan);
     if(!p){status('Couldn’t make a plan from that. Add a short description of the video and try again.');return}
     applyPlan(p);
   }catch(e){
     const code=e&&e.code?String(e.code):'page_error';
-    status(code==='no_server'?'Plan building isn’t set up on this copy of the site. It needs the /api/plan server function (deploy on Vercel).':(MSG[code]||'Something went wrong building the plan. Try again.')+` (code: ${code})`);
+    const srv={upstream_error:'The AI service didn’t answer properly just now. Tap Build my plan to try again.',timeout:'The server took too long. Try again, or use a shorter video.',rate_limited:'The free AI limit is used up for now. Try again later.'};
+    status(code==='no_server'?'Plan building isn’t set up on this copy of the site. It needs the /api/plan server function (deploy on Vercel).':(srv[code]||MSG[code]||'Something went wrong building the plan. Try again.')+` (code: ${code}${e&&e.detail?' · '+e.detail:''})`);
   }finally{go.disabled=false;go.textContent='Build my plan'}
 }
 $('go').onclick=async()=>{

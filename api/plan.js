@@ -69,27 +69,48 @@ module.exports = async (req, res) => {
 
   const parts = [{ text: buildPrompt(body, images.length) }, ...images.map(data => ({ inline_data: { mime_type: 'image/jpeg', data } }))];
 
-  // Model names change over time: try the configured one, then Google's "latest" alias, then a known fallback.
-  const models = [...new Set([process.env.GEMINI_MODEL, 'gemini-flash-latest', 'gemini-2.5-flash'].filter(Boolean))];
-  let last = null;
-  for (const m of models) {
+  // Model names change over time: try the configured one, then Google's aliases, then ask Google which flash models exist.
+  const tried = new Set();
+  const order = [process.env.GEMINI_MODEL, 'gemini-flash-latest', 'gemini-2.5-flash'].filter(Boolean);
+  let last = null, listed = false;
+  for (let i = 0; i < order.length && tried.size < 5; i++) {
+    const m = order[i];
+    if (tried.has(m)) continue;
+    tried.add(m);
     try {
       last = await callGemini(m, key, parts);
+      last.model = m;
     } catch (e) {
-      return res.status(502).json({ code: 'upstream_error' });
+      last = { status: 0, data: { error: { message: String(e && e.message || e) } }, model: m };
+      continue;
     }
-    if (last.status === 404) continue; // model not found: try the next name
+    if (last.status === 404 || last.status >= 500) {
+      if (last.status === 404 && !listed) { // discover current model names once
+        listed = true;
+        try {
+          const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } });
+          const j = await r.json();
+          const names = (j.models || [])
+            .filter(x => (x.supportedGenerationMethods || []).includes('generateContent') && /flash/.test(x.name) && !/image|tts|audio|live|embedding/.test(x.name))
+            .map(x => x.name.replace(/^models\//, ''));
+          names.sort((a, b) => (/lite/.test(a) - /lite/.test(b)) || (/preview|exp/.test(a) - /preview|exp/.test(b)));
+          order.push(...names.slice(0, 3));
+        } catch {}
+      }
+      continue; // try the next model
+    }
     break;
   }
 
   const { status, data } = last || {};
-  if (status === 429) return res.status(429).json({ code: 'rate_limited', message: 'Gemini free-tier limit reached.' });
-  if (status === 400 || status === 403) {
-    const msg = String(data?.error?.message || '');
-    if (/api key/i.test(msg)) return res.status(500).json({ code: 'bad_api_key' });
-    return res.status(400).json({ code: 'refused', message: msg.slice(0, 200) });
+  const gmsg = String(data?.error?.message || '').slice(0, 160);
+  const detail = `Gemini ${status || 'no response'}${last?.model ? ' on ' + last.model : ''}${gmsg ? ': ' + gmsg : ''}`;
+  if (status === 429) return res.status(429).json({ code: 'rate_limited', detail });
+  if (status === 400 || status === 401 || status === 403) {
+    if (/api key|permission|unauthori[sz]ed/i.test(gmsg)) return res.status(500).json({ code: 'bad_api_key', detail });
+    return res.status(400).json({ code: 'refused', detail });
   }
-  if (status !== 200) return res.status(502).json({ code: 'upstream_error' });
+  if (status !== 200) return res.status(502).json({ code: 'upstream_error', detail });
 
   const cand = data?.candidates?.[0];
   if (!cand || cand.finishReason === 'SAFETY') return res.status(400).json({ code: 'refused' });
