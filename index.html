@@ -532,28 +532,54 @@ $('go').onclick=async()=>{
   const sample=await use('sample');
   if(!sample){status('Plan building with Claude is not available in this view. Your current plan is still scheduled.');return}
   const go=$('go');go.disabled=true;go.textContent='Watching your video…';
-  let imgs=[];try{const lim=await sample.limits();if(lim&&lim.images)imgs=frames}catch(e){}
-  const prompt=`You are a certified strength coach. From the workout video frames (if any) and the notes below, identify the exercises shown or described, then build a weekly training plan.
+  const lim=await sample.limits().catch(()=>null);
+  let imgs=[];
+  if(frames.length){
+    const il=lim&&lim.images;
+    if(!il){
+      if(!notes){status('This view can’t send pictures to Claude. Paste the video’s description or what the coach says, then try again.');go.disabled=false;go.textContent='Build my plan';return}
+    }else{
+      const ok=frames.filter(b=>b.size<=(il.maxInputBytes||2e7)&&(!il.mediaTypes||il.mediaTypes.includes(b.type)));
+      const n=Math.max(1,Math.min(il.maxCount||1,6,ok.length));
+      imgs=[...Array(n)].map((_,i)=>ok[Math.floor(i*ok.length/n)]).filter(Boolean);
+    }
+  }
+  const mk=k=>`You are a certified strength coach. From the workout video frames (if any) and the notes below, identify the exercises shown or described, then build a weekly training plan.
 Person: level ${S.lvl}, goal "${S.goal}", ${S.days.length} training days a week, ${S.len} minutes per session, currently training at ${S.mode}.
 Make ${Math.min(S.days.length,4)} distinct sessions that rotate across their training days. Keep the video's exercises at the core, fill gaps for balance, and fit each session in ${S.len} minutes.
 For every exercise give both a gym version and a home version (bodyweight or household items, no machines).
 Notes from the person about the video:
 """${notes.slice(0,6000)||'(none, use the frames)'}"""
-${imgs.length?`${imgs.length} frames from the video are attached in order.`:'No frames attached.'}
+${k?`${k} still frames from the video are attached in time order. Ignore any on-screen logos or usernames.`:'No frames attached.'}
 Reply with JSON only, no prose: {"title":"short plan name","summary":"one sentence on what the video showed and how the plan uses it","sessions":[{"name":"short name","focus":"muscles or aim","items":[{"gym":"exercise","home":"exercise","sets":3,"reps":"8-10","rest":90,"cue":"one short form cue"}]}]}`;
+  const opts=k=>({...(k?{images:imgs.slice(0,k)}:{}),modelTier:'default',onText:({text})=>status(`Claude is writing your plan… ${text.length} characters`)});
+  const grab=t=>{try{const m=String(t||'').match(/\{[\s\S]*\}/);return m?JSON.parse(m[0]):null}catch(x){return null}};
+  const MSG={not_granted:'Claude access wasn’t allowed for this page, so your current plan stays. Allow it when asked to use this feature.',
+    sampling_disabled:'Claude isn’t available for this account here.',rate_limited:'You’ve hit a usage limit for now. Try again a bit later.',
+    session_expired:'Your sign-in expired. Sign in to Claude again, then retry.',refused:'Claude declined this video. Try another clip or paste a description instead.',
+    images_unavailable:'This view can’t send pictures to Claude. Paste the video’s description instead.',image_rejected:'Claude couldn’t accept these frames. Try a different video, or paste its description instead.',
+    prompt_too_large:'The description is too long. Paste a shorter part.',empty_completion:'Claude returned nothing. Add a short description of the video and try again.',
+    invalid_json:'Claude’s answer came back in the wrong format. Tap Build my plan to try again.',upstream_error:'Couldn’t reach Claude just now (connection or service hiccup). Tap Build my plan to try again.'};
   try{
-    status(imgs.length?'Claude is studying the frames…':'Claude is reading your notes…');
+    status(imgs.length?`Claude is studying ${imgs.length} frames… this can take up to a minute.`:'Claude is reading your notes…');
     let raw;
-    try{raw=await sample.json(prompt,{images:imgs,modelTier:'complex'})}
-    catch(e){if(e&&e.code&&e.code!=='parse_error'&&e.code!=='invalid_json')throw e;
-      const r=await sample(prompt,{images:imgs,modelTier:'complex'});const m=r.text.match(/\{[\s\S]*\}/);raw=m?JSON.parse(m[0]):null}
+    try{raw=await sample.json(mk(imgs.length),opts(imgs.length))}
+    catch(e){
+      if(e&&e.code==='invalid_json'&&grab(e.text))raw=grab(e.text);
+      else if(e&&e.code==='image_rejected'&&imgs.length>1){ // one retry with fewer frames
+        status('Trying again with fewer frames…');const k=Math.max(1,Math.floor(imgs.length/2));raw=await sample.json(mk(k),opts(k));}
+      else throw e;
+    }
     const p=validPlan(raw);
-    if(!p){status('Claude could not make a plan from that. Try adding a description of the video.');return}
+    if(!p){status('Claude could not make a plan from that. Add a short description of the video and try again.');return}
     S.plan=p;S.sel=null;save();render();
     status(`Done: ${p.sessions.length} sessions scheduled on ${S.days.length} days a week. Tap Edit plan to adjust anything.`);
     $('tTitle').scrollIntoView({behavior:'smooth',block:'center'});
   }catch(e){
-    status(e&&e.code==='not_granted'?'Claude access was not allowed, so your current plan stays.':e&&e.code==='rate_limited'?'Too many requests right now. Try again in a minute.':'Something went wrong building the plan. Try again.');
+    const code=e&&e.code?String(e.code):'page_error';
+    if(code==='cancelled'){status('');return}
+    status((MSG[code]||'Something went wrong building the plan. Try again.')+` (code: ${code})`);
+    try{console.warn('sample failed',e)}catch(x){}
   }finally{go.disabled=false;go.textContent='Build my plan'}
 };
 
