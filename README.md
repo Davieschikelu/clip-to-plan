@@ -24,3 +24,10 @@ Inside Claude, plans are built with your Claude account. On any other host, the 
 4. Redeploy (Deployments → ⋯ → Redeploy) so the key takes effect.
 
 The key stays on the server and is never sent to the browser. The endpoint only accepts workout settings plus up to 6 frames, with a basic per-visitor rate limit.
+
+## Install as an app
+
+The hosted site is a Progressive Web App (`manifest.webmanifest`, `sw.js`, `icons/`): it installs on PC, Android and iPhone, opens in its own window and works offline (plan building needs a connection).
+- **PC (Chrome or Edge):** click **Install app** in the page header, or the install icon in the address bar.
+- **Android (Chrome):** tap **Install app**, or ⋮ → **Install app** / **Add to Home screen**.
+- **iPhone / iPad (Safari):** Share → **Add to Home Screen**.

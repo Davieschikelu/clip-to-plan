@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Clip to plan</title>
 <meta name="claude:search" content="A workout planner and training log that turns a fitness video into a weekly plan. Drop in a workout video or paste its description, pick home or gym and your training days, then log each set with weight and reps, rest with a built-in countdown timer, edit the plan by hand, and track streaks and history on a calendar heatmap. Styled like a gym training board with bumper-plate colours; similar to a personal trainer app, lifting log or gym tracker.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#141518">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Clip to plan">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -34,6 +41,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .seg button{border:0;background:none;font-weight:600;min-height:44px;padding:0 20px;border-radius:999px;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--acc);color:var(--onacc)}
 .seg.sm button{min-height:36px;padding:0 14px;font-size:14px}
+.hright{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.iosHint{flex-basis:100%;margin:0;padding:10px 14px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:14px;color:var(--ink)}
+.link{border:0;background:none;color:var(--blu);font-weight:600;cursor:pointer;min-height:44px;padding:0 6px}
 .board{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:20px;align-items:start}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(18px,2.4vw,28px)}
 .today{border-top:8px solid var(--acc)}
@@ -143,10 +153,14 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
     <h1>Clip to plan</h1>
     <p>Feed it a workout video. It reads the moves, builds your plan, puts it on your week and logs every set.</p>
   </div>
+  <div class="hright">
+  <button class="ghost" id="install" hidden>Install app</button>
   <div class="seg" role="group" aria-label="Where you train">
     <button id="mGym" aria-pressed="true">Gym</button>
     <button id="mHome" aria-pressed="false">Home</button>
   </div>
+  </div>
+  <p class="iosHint" id="iosHint" hidden>To install on iPhone or iPad: tap <b>Share</b> <span aria-hidden="true">⎋</span> then <b>Add to Home Screen</b>. <button class="link" id="iosX">Got it</button></p>
 </header>
 
 <main class="band board">
@@ -637,6 +651,19 @@ $('ics').onclick=async()=>{
   try{await navigator.clipboard.writeText(txt);$('icsNote').textContent='Calendar text copied. Paste it into a file named workout-plan.ics and open it.'}
   catch(e){$('icsNote').textContent='Copy the text below into a file named workout-plan.ics and open it to add your sessions.'}
 };
+
+// --- install as an app (only on the hosted site, not inside Claude's frame)
+const hosted=window.top===window&&/^https?:$/.test(location.protocol);
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+let deferred=null;
+if(hosted&&'serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}))}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;if(!standalone)$('install').hidden=false});
+addEventListener('appinstalled',()=>{deferred=null;$('install').hidden=true;status('Installed. Open Clip to plan from your home screen or apps list.')});
+$('install').onclick=async()=>{if(!deferred)return;deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;$('install').hidden=true};
+{const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ let seen=false;try{seen=localStorage.getItem('clip2plan.iosHint')==='1'}catch(e){}
+ if(hosted&&ios&&!standalone&&!seen)$('iosHint').hidden=false;
+ $('iosX').onclick=()=>{$('iosHint').hidden=true;try{localStorage.setItem('clip2plan.iosHint','1')}catch(e){}}}
 
 // --- start
 local();S.log=S.log||{};S.done=S.done||{};render();
