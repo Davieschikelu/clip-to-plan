@@ -1,5 +1,5 @@
 // Offline support for the installed app. Bump VERSION when shipping changes to the app shell.
-const VERSION = 'clip2plan-v2';
+const VERSION = 'clip2plan-v3';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

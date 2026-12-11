@@ -147,11 +147,39 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 @media(prefers-reduced-motion:no-preference){.plate circle.fill{transition:stroke-dashoffset .5s ease}#timer .bar i{transition:width .25s linear}
  button{transition:transform .12s ease,box-shadow .12s ease,background-color .12s ease,border-color .12s ease}
  button:not(:disabled):active{transform:scale(.96)}}
+/* PC hover feedback: colour first (works for everyone), movement only when motion is welcome */
+@media(hover:hover) and (pointer:fine){
+ button,.drop,.day{cursor:pointer}
+ button:disabled{cursor:default}
+ .ghost:not(:disabled):hover{background:color-mix(in srgb,var(--acc) 14%,var(--panel));border-color:var(--acc)}
+ .ghost.warn:not(:disabled):hover{background:var(--red);color:#fff;border-color:var(--red)}
+ .btn:not(:disabled):hover,.go:not(:disabled):hover{filter:brightness(1.08) saturate(1.1);box-shadow:0 8px 22px color-mix(in srgb,var(--acc) 45%,transparent)}
+ .seg button[aria-pressed=false]:hover{background:color-mix(in srgb,var(--acc) 18%,transparent)}
+ .seg button[aria-pressed=true]:hover{filter:brightness(1.08)}
+ .days button[aria-pressed=false]:hover{background:color-mix(in srgb,var(--acc) 16%,var(--bg));border-color:var(--acc)}
+ .days button[aria-pressed=true]:hover{background:color-mix(in srgb,var(--ink) 82%,var(--acc))}
+ .day:hover{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 8%,var(--panel))}
+ .day:hover .dn{color:var(--acc)}
+ .pill.on:not(:disabled):hover{filter:brightness(1.1);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 30%,transparent)}
+ .heat button:not(:disabled):hover{outline:2px solid var(--acc);outline-offset:1px;filter:brightness(1.1)}
+ .tabs button[aria-pressed=false]:hover{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--panel))}
+ .drop:hover{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 7%,transparent)}
+ .drop:hover strong{color:var(--acc)}
+ .link:hover{text-decoration:underline;text-underline-offset:3px}
+ #timer button:hover{background:color-mix(in srgb,var(--bg) 18%,transparent)}
+ ol.ex>li:hover{border-color:color-mix(in srgb,var(--acc) 45%,var(--line))}
+ input:hover,select:hover,textarea:hover{border-color:color-mix(in srgb,var(--acc) 60%,var(--line))}
+}
 @media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
- button:not(:disabled):hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.14)}
- button:not(:disabled):active{transform:translateY(0) scale(.96);box-shadow:none}
- .heat button:not(:disabled):hover,.seg button:hover,.tabs button:hover{box-shadow:none}
- .ghost:hover,.days button:hover,.day:hover{border-color:var(--acc)}}
+ button,.drop,.day,ol.ex>li,input,select,textarea{transition:transform .14s ease,box-shadow .14s ease,background-color .14s ease,border-color .14s ease,color .14s ease,filter .14s ease}
+ .ghost:not(:disabled):hover,.btn:not(:disabled):hover,.go:not(:disabled):hover,.day:hover,.days button:not(:disabled):hover{transform:translateY(-2px)}
+ .ghost:not(:disabled):hover,.day:hover{box-shadow:0 6px 16px rgba(0,0,0,.12)}
+ .pill:not(:disabled):hover,.heat button:not(:disabled):hover{transform:scale(1.12)}
+ button:not(:disabled):active,.day:active{transform:translateY(0) scale(.96);box-shadow:none}
+}
+/* click ripple */
+.rip{position:absolute;border-radius:50%;pointer-events:none;background:currentColor;opacity:.28;transform:scale(0);animation:rip .5s ease-out forwards}
+@keyframes rip{to{transform:scale(1);opacity:0}}
 </style>
 </head>
 <body>
@@ -692,6 +720,14 @@ $('install').onclick=async()=>{if(!deferred)return;deferred.prompt();try{await d
  if(hosted&&ios&&!standalone&&!seen)$('iosHint').hidden=false;
  $('iosX').onclick=()=>{$('iosHint').hidden=true;try{localStorage.setItem('clip2plan.iosHint','1')}catch(e){}}}
 
+// --- click ripple (skipped for tiny history squares and when motion is reduced)
+const calm=matchMedia('(prefers-reduced-motion: reduce)');
+document.addEventListener('pointerdown',e=>{if(calm.matches||e.button!==0)return;
+  const b=e.target.closest('button,.drop');if(!b||b.disabled||b.closest('.heat'))return;
+  const r=b.getBoundingClientRect(),d=Math.max(r.width,r.height)*2.2,sp=document.createElement('span');sp.className='rip';
+  sp.style.cssText=`width:${d}px;height:${d}px;left:${e.clientX-r.left-d/2}px;top:${e.clientY-r.top-d/2}px`;
+  if(getComputedStyle(b).position==='static')b.style.position='relative';b.style.overflow='hidden';
+  b.append(sp);setTimeout(()=>sp.remove(),550)});
 // --- tap haptics on every button (stronger for main actions)
 document.addEventListener('click',e=>{const b=e.target.closest('button,.drop');if(!b||b.disabled||b.id==='reset')return;
   haptic(b.matches('.btn,.go,#install')?'medium':'light')},true);
