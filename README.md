@@ -13,3 +13,14 @@ Feed it a workout video and it builds a weekly training plan, then schedules it 
 - Export the next 4 weeks to your calendar (.ics) with 15-minute reminders
 
 Single-file app: `index.html`. AI plan building, saving and downloads use the Claude artifact runtime; outside it, the page still runs with the built-in starter plan and saves to localStorage.
+
+## Hosting on Vercel (plan building with Gemini's free tier)
+
+Inside Claude, plans are built with your Claude account. On any other host, the page calls `/api/plan`, a Vercel serverless function that sends the frames to Google's Gemini API.
+
+1. Get a free API key at https://aistudio.google.com ("Get API key").
+2. Import this repo at https://vercel.com/new (Framework preset: Other, no build command).
+3. In the Vercel project: **Settings → Environment Variables**, add `GEMINI_API_KEY` with your key. Optional: `GEMINI_MODEL` to pick a model (defaults to `gemini-flash-latest`, then `gemini-2.5-flash`).
+4. Redeploy (Deployments → ⋯ → Redeploy) so the key takes effect.
+
+The key stays on the server and is never sent to the browser. The endpoint only accepts workout settings plus up to 6 frames, with a basic per-visitor rate limit.

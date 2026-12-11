@@ -525,12 +525,47 @@ function validPlan(p){
       sets:Math.max(1,Math.min(10,parseInt(it.sets)||3)),reps:String(it.reps||'10').slice(0,24),rest:Math.max(0,Math.min(300,parseInt(it.rest)||0)),cue:String(it.cue||'').slice(0,120)}))})).filter(s=>s.items.length);
   return sessions.length?{title:String(p.title||'Your plan').slice(0,70),summary:String(p.summary||'').slice(0,240),sessions}:null;
 }
+const MSG={no_api_key:'The site’s Gemini API key isn’t set up yet. Add GEMINI_API_KEY in Vercel, then redeploy.',bad_api_key:'The site’s Gemini API key was rejected. Check GEMINI_API_KEY in Vercel.',network:'Couldn’t reach the server. Check your connection and try again.',not_granted:'Claude access wasn’t allowed for this page, so your current plan stays. Allow it when asked to use this feature.',
+    sampling_disabled:'Claude isn’t available for this account here.',rate_limited:'You’ve hit a usage limit for now. Try again a bit later.',
+    session_expired:'Your sign-in expired. Sign in to Claude again, then retry.',refused:'Claude declined this video. Try another clip or paste a description instead.',
+    images_unavailable:'This view can’t send pictures to Claude. Paste the video’s description instead.',image_rejected:'Claude couldn’t accept these frames. Try a different video, or paste its description instead.',
+    prompt_too_large:'The description is too long. Paste a shorter part.',empty_completion:'Claude returned nothing. Add a short description of the video and try again.',
+    invalid_json:'Claude’s answer came back in the wrong format. Tap Build my plan to try again.',upstream_error:'Couldn’t reach Claude just now (connection or service hiccup). Tap Build my plan to try again.'};
+function applyPlan(p){
+  S.plan=p;S.sel=null;save();render();
+  status(`Done: ${p.sessions.length} sessions scheduled on ${S.days.length} days a week. Tap Edit plan to adjust anything.`);
+  $('tTitle').scrollIntoView({behavior:'smooth',block:'center'});
+}
+const toB64=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=no;r.readAsDataURL(b)});
+// outside Claude (e.g. on Vercel): ask the site's own /api/plan, which calls Gemini with the server-side key
+async function buildViaServer(notes){
+  if(!/^https?:$/.test(location.protocol)){status('Plan building needs the hosted website or the Claude app.');return}
+  const go=$('go');go.disabled=true;go.textContent='Watching your video…';
+  try{
+    const n=Math.min(6,frames.length),pickd=[...Array(n)].map((_,i)=>frames[Math.floor(i*frames.length/n)]);
+    const images=await Promise.all(pickd.map(toB64));
+    status(images.length?`Studying ${images.length} frames… this can take up to a minute.`:'Reading your notes…');
+    let r,j={};
+    try{r=await fetch('/api/plan',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({notes:notes.slice(0,6000),lvl:S.lvl,goal:S.goal,mode:S.mode,days:S.days.length,len:S.len,images})})}
+    catch(e){throw{code:'network'}}
+    try{j=await r.json()}catch(e){}
+    if(r.status===404)throw{code:'no_server'};
+    if(!r.ok)throw{code:j.code||'upstream_error'};
+    const p=validPlan(j.plan);
+    if(!p){status('Couldn’t make a plan from that. Add a short description of the video and try again.');return}
+    applyPlan(p);
+  }catch(e){
+    const code=e&&e.code?String(e.code):'page_error';
+    status(code==='no_server'?'Plan building isn’t set up on this copy of the site. It needs the /api/plan server function (deploy on Vercel).':(MSG[code]||'Something went wrong building the plan. Try again.')+` (code: ${code})`);
+  }finally{go.disabled=false;go.textContent='Build my plan'}
+}
 $('go').onclick=async()=>{
   const notes=$('notes').value.trim();
   if(!frames.length&&!notes){status('Add a video or paste its description first.');return}
   if(!S.days.length){status('Pick at least one training day.');return}
   const sample=await use('sample');
-  if(!sample){status('Plan building with Claude is not available in this view. Your current plan is still scheduled.');return}
+  if(!sample){return buildViaServer(notes)}
   const go=$('go');go.disabled=true;go.textContent='Watching your video…';
   const lim=await sample.limits().catch(()=>null);
   let imgs=[];
@@ -554,12 +589,7 @@ ${k?`${k} still frames from the video are attached in time order. Ignore any on-
 Reply with JSON only, no prose: {"title":"short plan name","summary":"one sentence on what the video showed and how the plan uses it","sessions":[{"name":"short name","focus":"muscles or aim","items":[{"gym":"exercise","home":"exercise","sets":3,"reps":"8-10","rest":90,"cue":"one short form cue"}]}]}`;
   const opts=k=>({...(k?{images:imgs.slice(0,k)}:{}),modelTier:'default',onText:({text})=>status(`Claude is writing your plan… ${text.length} characters`)});
   const grab=t=>{try{const m=String(t||'').match(/\{[\s\S]*\}/);return m?JSON.parse(m[0]):null}catch(x){return null}};
-  const MSG={not_granted:'Claude access wasn’t allowed for this page, so your current plan stays. Allow it when asked to use this feature.',
-    sampling_disabled:'Claude isn’t available for this account here.',rate_limited:'You’ve hit a usage limit for now. Try again a bit later.',
-    session_expired:'Your sign-in expired. Sign in to Claude again, then retry.',refused:'Claude declined this video. Try another clip or paste a description instead.',
-    images_unavailable:'This view can’t send pictures to Claude. Paste the video’s description instead.',image_rejected:'Claude couldn’t accept these frames. Try a different video, or paste its description instead.',
-    prompt_too_large:'The description is too long. Paste a shorter part.',empty_completion:'Claude returned nothing. Add a short description of the video and try again.',
-    invalid_json:'Claude’s answer came back in the wrong format. Tap Build my plan to try again.',upstream_error:'Couldn’t reach Claude just now (connection or service hiccup). Tap Build my plan to try again.'};
+
   try{
     status(imgs.length?`Claude is studying ${imgs.length} frames… this can take up to a minute.`:'Claude is reading your notes…');
     let raw;
@@ -572,9 +602,7 @@ Reply with JSON only, no prose: {"title":"short plan name","summary":"one senten
     }
     const p=validPlan(raw);
     if(!p){status('Claude could not make a plan from that. Add a short description of the video and try again.');return}
-    S.plan=p;S.sel=null;save();render();
-    status(`Done: ${p.sessions.length} sessions scheduled on ${S.days.length} days a week. Tap Edit plan to adjust anything.`);
-    $('tTitle').scrollIntoView({behavior:'smooth',block:'center'});
+    applyPlan(p);
   }catch(e){
     const code=e&&e.code?String(e.code):'page_error';
     if(code==='cancelled'){status('');return}
@@ -602,6 +630,8 @@ $('ics').onclick=async()=>{
   const txt=buildICS(),dl=await use('downloads');
   if(dl){try{await dl.save({filename:'workout-plan.ics',data:new Blob([txt],{type:'text/calendar'})});
     $('icsNote').textContent='Saved workout-plan.ics: open it to add the next 4 weeks of sessions, each with a 15-minute reminder.';return}catch(e){}}
+  if(window.top===window){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/calendar'}));a.download='workout-plan.ics';document.body.append(a);a.click();a.remove();
+    $('icsNote').textContent='Downloaded workout-plan.ics: open it to add the next 4 weeks of sessions, each with a 15-minute reminder.';return}catch(e){}}
   $('icsText').hidden=false;$('icsText').textContent=txt;
   try{await navigator.clipboard.writeText(txt);$('icsNote').textContent='Calendar text copied. Paste it into a file named workout-plan.ics and open it.'}
   catch(e){$('icsNote').textContent='Copy the text below into a file named workout-plan.ics and open it to add your sessions.'}
