@@ -144,7 +144,14 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 .ed .eb button{min-width:44px}
 @media(max-width:860px){.board{grid-template-columns:minmax(0,1fr)}.week{grid-template-columns:repeat(4,minmax(0,1fr))}.hist{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.week{grid-template-columns:repeat(2,minmax(0,1fr))}.day{min-height:auto}.plate{width:72px;height:72px}h2{font-size:26px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.ed .g2{grid-template-columns:minmax(0,1fr)}}
-@media(prefers-reduced-motion:no-preference){.plate circle.fill{transition:stroke-dashoffset .5s ease}#timer .bar i{transition:width .25s linear}}
+@media(prefers-reduced-motion:no-preference){.plate circle.fill{transition:stroke-dashoffset .5s ease}#timer .bar i{transition:width .25s linear}
+ button{transition:transform .12s ease,box-shadow .12s ease,background-color .12s ease,border-color .12s ease}
+ button:not(:disabled):active{transform:scale(.96)}}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ button:not(:disabled):hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.14)}
+ button:not(:disabled):active{transform:translateY(0) scale(.96);box-shadow:none}
+ .heat button:not(:disabled):hover,.seg button:hover,.tabs button:hover{box-shadow:none}
+ .ghost:hover,.days button:hover,.day:hover{border-color:var(--acc)}}
 </style>
 </head>
 <body>
@@ -211,6 +218,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
     <div class="days" id="days" role="group" aria-labelledby="dLbl"></div>
     <button class="go" id="go">Build my plan</button>
     <p class="status" id="status" role="status"></p>
+    <button class="link" id="hapt" hidden aria-pressed="true">Vibration on tap: on</button>
   </section>
 </main>
 
@@ -256,6 +264,24 @@ const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${Str
 const parseYmd=k=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d)};
 const todayK=()=>ymd(new Date());
 const KEY='clip2plan.v1';
+// --- haptics: Android/Chrome uses the Vibration API; iPhone (iOS 18+) gets a tick from a hidden native switch
+const IOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const CAN_VIBRATE=typeof navigator.vibrate==='function';
+let hapticsOn=true;try{hapticsOn=localStorage.getItem('clip2plan.haptics')!=='0'}catch(e){}
+let iosTick=null;
+function haptic(kind){
+  if(!hapticsOn)return;
+  const pat={light:8,medium:16,success:[18,60,28],warn:[30,50,30]}[kind]||8;
+  try{
+    if(CAN_VIBRATE){navigator.vibrate(pat);return}
+    if(IOS){
+      if(!iosTick){iosTick=document.createElement('label');iosTick.setAttribute('aria-hidden','true');
+        iosTick.style.cssText='position:fixed;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
+        iosTick.innerHTML='<input type="checkbox" switch tabindex="-1">';document.body.append(iosTick)}
+      const n=Array.isArray(pat)?2:1;for(let i=0;i<n;i++)setTimeout(()=>iosTick.click(),i*90);
+    }
+  }catch(e){}
+}
 const use=n=>window.claude&&claude.use?claude.use(n):Promise.resolve(null);
 
 const STARTER={title:'Starter full-body split',summary:'Sample plan to show how it works. Feed it a video to replace it.',sample:true,
@@ -413,7 +439,7 @@ $('heat').addEventListener('click',e=>{const b=e.target.closest('button[data-k]'
 let tEnd=0,tTot=0,tInt=null,actx=null;
 function beep(){try{if(!actx)return;[0,.25,.5].forEach(o=>{const g=actx.createGain(),os=actx.createOscillator();os.frequency.value=880;os.connect(g);g.connect(actx.destination);
   g.gain.setValueAtTime(.0001,actx.currentTime+o);g.gain.exponentialRampToValueAtTime(.3,actx.currentTime+o+.02);g.gain.exponentialRampToValueAtTime(.0001,actx.currentTime+o+.18);os.start(actx.currentTime+o);os.stop(actx.currentTime+o+.2)})}catch(e){}
-  try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
+  if(hapticsOn){try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}}
 function startRest(sec,label){
   try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume&&actx.resume()}catch(e){}
   if(!sec){return}
@@ -443,13 +469,13 @@ $('tBody').addEventListener('click',e=>{
     const nextEx=ses.items.findIndex((x,j)=>!itemDone(k,x,j));
     const label=arr.length<it.sets?`Rest · then ${name}, set ${arr.length+1} of ${it.sets}`:nextEx>=0?`Rest · next up ${exName(ses.items[nextEx])}`:'Session complete. Nice work.';
     startRest(nextEx<0&&arr.length>=it.sets?0:it.rest,label);
-    if(nextEx<0&&arr.length>=it.sets)status('Session complete. Logged in your history below.');
+    if(nextEx<0&&arr.length>=it.sets){status('Session complete. Logged in your history below.');haptic('success')}
   }else if(b.dataset.act==='undo'){arr.pop();if(!arr.length)delete S.log[k][name]}
   prune();save();render();
   const li=$('tBody').querySelectorAll('ol.ex>li')[i];if(li&&b.dataset.act==='log'&&innerWidth<860)li.scrollIntoView({block:'nearest'});
 });
 $('reset').onclick=()=>{const k=S.sel||todayK();
-  if(!resetArm){resetArm=1;$('reset').textContent='Tap again to clear';$('reset').classList.add('warn');setTimeout(()=>{if(resetArm){resetArm=0;$('reset').textContent='Reset day';$('reset').classList.remove('warn')}},3000);return}
+  if(!resetArm){haptic('warn');resetArm=1;$('reset').textContent='Tap again to clear';$('reset').classList.add('warn');setTimeout(()=>{if(resetArm){resetArm=0;$('reset').textContent='Reset day';$('reset').classList.remove('warn')}},3000);return}
   delete S.done[k];delete S.log[k];save();render()};
 
 // --- settings events
@@ -546,6 +572,7 @@ const MSG={no_api_key:'The site’s Gemini API key isn’t set up yet. Add GEMIN
     prompt_too_large:'The description is too long. Paste a shorter part.',empty_completion:'Claude returned nothing. Add a short description of the video and try again.',
     invalid_json:'Claude’s answer came back in the wrong format. Tap Build my plan to try again.',upstream_error:'Couldn’t reach Claude just now (connection or service hiccup). Tap Build my plan to try again.'};
 function applyPlan(p){
+  haptic('success');
   S.plan=p;S.sel=null;save();render();
   status(`Done: ${p.sessions.length} sessions scheduled on ${S.days.length} days a week. Tap Edit plan to adjust anything.`);
   $('tTitle').scrollIntoView({behavior:'smooth',block:'center'});
@@ -664,6 +691,13 @@ $('install').onclick=async()=>{if(!deferred)return;deferred.prompt();try{await d
  let seen=false;try{seen=localStorage.getItem('clip2plan.iosHint')==='1'}catch(e){}
  if(hosted&&ios&&!standalone&&!seen)$('iosHint').hidden=false;
  $('iosX').onclick=()=>{$('iosHint').hidden=true;try{localStorage.setItem('clip2plan.iosHint','1')}catch(e){}}}
+
+// --- tap haptics on every button (stronger for main actions)
+document.addEventListener('click',e=>{const b=e.target.closest('button,.drop');if(!b||b.disabled||b.id==='reset')return;
+  haptic(b.matches('.btn,.go,#install')?'medium':'light')},true);
+if(CAN_VIBRATE||IOS){const h=$('hapt');h.hidden=false;
+  const paint=()=>{h.textContent='Vibration on tap: '+(hapticsOn?'on':'off');h.setAttribute('aria-pressed',hapticsOn)};paint();
+  h.onclick=()=>{hapticsOn=!hapticsOn;try{localStorage.setItem('clip2plan.haptics',hapticsOn?'1':'0')}catch(e){}paint();haptic('medium')}}
 
 // --- start
 local();S.log=S.log||{};S.done=S.done||{};render();
