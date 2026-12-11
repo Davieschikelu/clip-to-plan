@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clip to plan</title>
+<meta name="claude:search" content="A workout planner that turns a fitness video into a weekly training plan. Drop in a workout video or paste its description, pick home or gym, choose your training days and time, and the app lays out each session with sets, reps and rest, then schedules it day by day with a checklist and a calendar export. Styled like a gym training board with bumper-plate colours; similar to a personal trainer app or workout log.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a coach's training board: direct, energetic, no fluff.
+   IDEA: the whiteboard by the squat rack, today's session chalked up, the week below.
+   PICTURE: the week as a row of bumper plates; today's plate fills as you tick sets off.
+   COLOUR and TYPE: rubber-floor black / chalk white, bumper red for gym, bumper yellow for home; Big Shoulders Display + Inter.
+   LAYOUT: modest title + mode switch, then the board: today's session large beside the video feeder; week strip; settings. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f2ec,#141518);--panel:light-dark(#ffffff,#1d1f23);--ink:light-dark(#141518,#f1efe8);
+--mute:light-dark(#5d5f66,#a3a5ad);--line:light-dark(#dcd8cc,#30333a);
+--red:#e0322b;--yel:#f2b31b;--blu:#2462d9;--grn:#1f9d55;--acc:var(--red)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body.home{--acc:var(--yel)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.big{font-family:"Big Shoulders Display",Impact,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,50px);font-weight:900}
+h2{font-size:30px;font-weight:800}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1240px;margin:0 auto}
+header.band{display:flex;flex-wrap:wrap;gap:16px;align-items:end;justify-content:space-between;padding-bottom:8px}
+header p{margin:6px 0 0;color:var(--mute);max-width:56ch}
+.seg{display:inline-flex;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px}
+.seg button{border:0;background:none;color:var(--ink);font:600 16px Inter,sans-serif;min-height:44px;padding:0 22px;border-radius:999px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--acc);color:#141518}
+body:not(.home) .seg button[aria-pressed=true]{color:#fff}
+button,input,select,textarea{font:inherit}
+:focus-visible{outline:3px solid var(--blu);outline-offset:2px}
+.board{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:20px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(18px,2.4vw,28px)}
+.today{border-top:8px solid var(--acc)}
+.thead{display:flex;gap:18px;align-items:center}
+.plate{flex:none;width:96px;height:96px}
+.kick{color:var(--mute);font-size:14px;margin:0}
+.time{font-family:"Big Shoulders Display",sans-serif;font-weight:800;font-size:22px;white-space:nowrap}
+ol.ex{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:8px}
+ol.ex li{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+ol.ex li.done{opacity:.55}ol.ex li.done .nm{text-decoration:line-through}
+.tick{width:44px;height:44px;border-radius:50%;border:2px solid var(--line);background:none;cursor:pointer;color:transparent;font-weight:800}
+li.done .tick{background:var(--acc);border-color:var(--acc);color:#141518}
+.nm{font-weight:600}.cue{color:var(--mute);font-size:14px}
+.dose{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dose b{font-family:"Big Shoulders Display",sans-serif;font-size:24px;font-weight:800}
+.dose small{display:block;color:var(--mute);font-size:13px}
+.rest{text-align:center;padding:30px 10px;color:var(--mute)}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:22px;text-align:center;cursor:pointer;display:block}
+.drop.over{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.drop strong{display:block;font-size:17px}
+.frames{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:12px}
+.frames img{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:6px;display:block}
+label.f{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
+textarea,input[type=time],select{width:100%;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px}
+textarea{min-height:84px;resize:vertical}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.days{display:flex;flex-wrap:wrap;gap:6px}
+.days button{min-width:48px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-weight:600;cursor:pointer}
+.days button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.go{width:100%;margin-top:16px;min-height:52px;border:0;border-radius:12px;background:var(--acc);color:#fff;font:800 22px "Big Shoulders Display",sans-serif;letter-spacing:.02em;cursor:pointer}
+body.home .go{color:#141518}
+.go:disabled{opacity:.6;cursor:wait}
+.ghost{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-weight:600;cursor:pointer}
+.status{min-height:22px;font-size:14px;color:var(--mute);margin:10px 0 0}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+.day{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:12px 10px;text-align:left;cursor:pointer;color:var(--ink);min-height:132px;display:flex;flex-direction:column;gap:6px}
+.day[aria-current=true]{outline:3px solid var(--acc);outline-offset:-3px}
+.day .dw{font-size:13px;color:var(--mute)}
+.day .dn{font-family:"Big Shoulders Display",sans-serif;font-weight:800;font-size:28px}
+.day .ds{font-size:14px;font-weight:600;line-height:1.25}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--line)}
+.dot.on{background:var(--acc)}.dot.full{background:var(--grn)}
+.weekhead{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:end;margin-bottom:14px}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.sum{margin:12px 0 0;color:var(--mute);font-size:14px}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px;max-height:200px;overflow:auto;white-space:pre-wrap}
+@media(max-width:860px){.board{grid-template-columns:minmax(0,1fr)}.week{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:600px){.week{grid-template-columns:repeat(2,minmax(0,1fr))}.day{min-height:auto}.plate{width:72px;height:72px}h2{font-size:26px}}
+@media(prefers-reduced-motion:no-preference){.plate circle.fill{transition:stroke-dashoffset .5s ease}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div>
+    <h1>Clip to plan</h1>
+    <p>Feed it a workout video. It reads the moves, builds your plan and puts it on your week.</p>
+  </div>
+  <div class="seg" role="group" aria-label="Where you train">
+    <button id="mGym" aria-pressed="true">Gym</button>
+    <button id="mHome" aria-pressed="false">Home</button>
+  </div>
+</header>
+
+<main class="band board">
+  <section class="card today" aria-labelledby="tTitle">
+    <div class="thead">
+      <svg class="plate" id="plate" viewBox="0 0 100 100" aria-hidden="true"></svg>
+      <div>
+        <p class="kick" id="tDate"></p>
+        <h2 id="tTitle"></h2>
+        <p class="kick"><span class="time" id="tTime"></span> <span id="tMeta"></span></p>
+      </div>
+    </div>
+    <div id="tBody"></div>
+    <p class="sum" id="planSum"></p>
+  </section>
+
+  <section class="card" aria-labelledby="fTitle">
+    <h2 id="fTitle">Feed it a video</h2>
+    <label class="drop" id="drop" for="file">
+      <strong>Drop a workout video here</strong>
+      <span class="kick">or tap to choose one. It stays on your device; only a few still frames are read.</span>
+      <input type="file" id="file" accept="video/*" hidden>
+    </label>
+    <div class="frames" id="frames"></div>
+    <label class="f" for="notes">Video link, description or what the coach says</label>
+    <textarea id="notes" placeholder="Paste the video's title, description or transcript. Links alone can't be opened, so add the text too."></textarea>
+    <div class="row">
+      <div><label class="f" for="when">Train at</label><input type="time" id="when" value="07:00"></div>
+      <div><label class="f" for="len">Session length</label>
+        <select id="len"><option value="20">20 min</option><option value="30">30 min</option><option value="45" selected>45 min</option><option value="60">60 min</option><option value="75">75 min</option></select></div>
+    </div>
+    <div class="row">
+      <div><label class="f" for="lvl">Level</label>
+        <select id="lvl"><option>Beginner</option><option selected>Intermediate</option><option>Advanced</option></select></div>
+      <div><label class="f" for="goal">Goal</label>
+        <select id="goal"><option>Build muscle</option><option>Get stronger</option><option selected>General fitness</option><option>Lose fat</option></select></div>
+    </div>
+    <label class="f" id="dLbl">Training days</label>
+    <div class="days" id="days" role="group" aria-labelledby="dLbl"></div>
+    <button class="go" id="go">Build my plan</button>
+    <p class="status" id="status" role="status"></p>
+  </section>
+</main>
+
+<section class="band" aria-labelledby="wTitle">
+  <div class="weekhead">
+    <h2 id="wTitle">Your next 7 days</h2>
+    <div class="acts">
+      <button class="ghost" id="ics">Add to calendar</button>
+      <button class="ghost" id="reset">Clear ticks</button>
+    </div>
+  </div>
+  <div class="week" id="week"></div>
+  <p class="note" id="icsNote"></p>
+  <pre id="icsText" hidden></pre>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const KEY='clip2plan.v1';
+
+const STARTER={title:'Starter full-body split',summary:'Sample plan to show how it works. Feed it a video to replace it.',sample:true,
+sessions:[
+ {name:'Lower + core',focus:'Legs, glutes, trunk',items:[
+  {gym:'Barbell back squat',home:'Goblet squat (backpack)',sets:4,reps:'6–8',rest:120,cue:'Brace, sit between the hips, drive up through mid-foot'},
+  {gym:'Romanian deadlift',home:'Single-leg RDL',sets:3,reps:'8–10',rest:90,cue:'Soft knees, push hips back, flat back'},
+  {gym:'Walking lunge',home:'Reverse lunge',sets:3,reps:'10 / leg',rest:60,cue:'Long step, back knee to just above the floor'},
+  {gym:'Cable crunch',home:'Dead bug',sets:3,reps:'12',rest:45,cue:'Ribs down, slow and controlled'}]},
+ {name:'Upper push + pull',focus:'Chest, back, shoulders',items:[
+  {gym:'Bench press',home:'Push-up',sets:4,reps:'6–10',rest:120,cue:'Shoulder blades pinned, elbows about 45°'},
+  {gym:'Lat pulldown',home:'Towel door row',sets:4,reps:'8–12',rest:90,cue:'Lead with the elbows, squeeze the back'},
+  {gym:'Seated dumbbell press',home:'Pike push-up',sets:3,reps:'8–10',rest:90,cue:'Ribs down, press straight up'},
+  {gym:'Cable row',home:'Backpack bent-over row',sets:3,reps:'10–12',rest:60,cue:'Pull to the belly, pause one second'}]},
+ {name:'Conditioning',focus:'Engine and full body',items:[
+  {gym:'Rowing machine intervals',home:'Burpees',sets:6,reps:'30 s on / 30 s off',rest:30,cue:'Hard but repeatable pace'},
+  {gym:'Kettlebell swing',home:'Glute bridge',sets:4,reps:'15',rest:45,cue:'Snap the hips, arms just follow'},
+  {gym:'Farmer carry',home:'Bear crawl',sets:4,reps:'40 m',rest:60,cue:'Tall posture, tight trunk'},
+  {gym:'Plank',home:'Plank',sets:3,reps:'45 s',rest:30,cue:'Squeeze glutes, straight line'}]}
+]};
+
+let S={mode:'gym',time:'07:00',days:[1,2,4,5,6],len:45,lvl:'Intermediate',goal:'General fitness',plan:STARTER,done:{},sel:null};
+let frames=[];let db=null,docRef=null,saveT=null;
+
+function local(){try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&v.plan)S={...S,...v}}catch(e){}}
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+  clearTimeout(saveT);
+  saveT=setTimeout(()=>{if(docRef)docRef.set(JSON.parse(JSON.stringify({...S,sel:null}))).catch(()=>{})},800);
+}
+function prune(){const keep=ymd(new Date(Date.now()-60*864e5));for(const k of Object.keys(S.done))if(k<keep)delete S.done[k]}
+
+// which session falls on a date: cycle sessions across training days, counting from a fixed Monday
+function sessionFor(d){
+  if(!S.days.includes(d.getDay())||!S.plan.sessions.length)return null;
+  const base=new Date(2026,0,5);
+  const wk=Math.floor((new Date(d.getFullYear(),d.getMonth(),d.getDate())-base)/(7*864e5));
+  const idx=wk*S.days.length+[...S.days].sort().indexOf(d.getDay());
+  const n=S.plan.sessions.length;return S.plan.sessions[((idx%n)+n)%n];
+}
+const nextDays=()=>{const t=new Date();return [...Array(7)].map((_,i)=>new Date(t.getFullYear(),t.getMonth(),t.getDate()+i))};
+
+function plateSVG(frac){
+  const r=40,c=2*Math.PI*r;
+  return `<circle cx="50" cy="50" r="46" fill="var(--ink)"/><circle cx="50" cy="50" r="${r}" fill="none" stroke="var(--line)" stroke-width="9"/>
+  <circle class="fill" cx="50" cy="50" r="${r}" fill="none" stroke="var(--acc)" stroke-width="9" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-frac)}" transform="rotate(-90 50 50)" stroke-linecap="round"/>
+  <circle cx="50" cy="50" r="13" fill="var(--panel)"/><circle cx="50" cy="50" r="6" fill="var(--ink)"/>`;
+}
+
+function render(){
+  document.body.classList.toggle('home',S.mode==='home');
+  $('mGym').setAttribute('aria-pressed',S.mode==='gym');$('mHome').setAttribute('aria-pressed',S.mode==='home');
+  const days=nextDays(),selD=S.sel?days.find(d=>ymd(d)===S.sel)||days[0]:days[0],key=ymd(selD);
+  const ses=sessionFor(selD),done=S.done[key]||[];
+  const isToday=key===ymd(days[0]);
+  $('tDate').textContent=(isToday?'Today · ':'')+selD.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'});
+  if(ses){
+    $('tTitle').textContent=ses.name;$('tTime').textContent=S.time;
+    $('tMeta').textContent=`· ${S.len} min · ${S.mode==='home'?'Home':'Gym'} · ${ses.focus||''}`;
+    $('tBody').innerHTML=`<ol class="ex">${ses.items.map((it,i)=>`<li class="${done.includes(i)?'done':''}">
+      <button class="tick" data-i="${i}" aria-pressed="${done.includes(i)}" aria-label="Mark ${esc(it[S.mode])} done">✓</button>
+      <div><div class="nm">${esc(it[S.mode]||it.gym)}</div><div class="cue">${esc(it.cue)}</div></div>
+      <div class="dose"><b>${esc(it.sets)} × ${esc(it.reps)}</b><small>rest ${esc(it.rest)} s</small></div></li>`).join('')}</ol>`;
+    $('plate').innerHTML=plateSVG(done.length/ses.items.length);
+  }else{
+    $('tTitle').textContent='Rest day';$('tTime').textContent='';$('tMeta').textContent='';
+    $('tBody').innerHTML='<p class="rest">Recover: walk, stretch, sleep well. Next session is on the board below.</p>';
+    $('plate').innerHTML=plateSVG(0);
+  }
+  $('planSum').textContent=`${S.plan.title}: ${S.plan.summary||''}`;
+  $('week').innerHTML=days.map(d=>{const s=sessionFor(d),k=ymd(d),n=(S.done[k]||[]).length;
+    const cls=s?(n>=s.items.length?'dot full':n?'dot on':'dot'):'dot';
+    return `<button class="day" data-k="${k}" aria-current="${k===key}">
+      <span class="dw">${k===ymd(days[0])?'Today':DN[d.getDay()]}</span><span class="dn">${d.getDate()}</span>
+      <span class="ds">${s?esc(s.name):'Rest'}</span>${s?`<span class="time" style="font-size:17px">${esc(S.time)}</span>`:''}<span class="${cls}"></span></button>`}).join('');
+  $('days').innerHTML=[1,2,3,4,5,6,0].map(d=>`<button data-d="${d}" aria-pressed="${S.days.includes(d)}">${DN[d]}</button>`).join('');
+  $('when').value=S.time;$('len').value=S.len;$('lvl').value=S.lvl;$('goal').value=S.goal;
+}
+
+// --- events
+$('mGym').onclick=()=>{S.mode='gym';save();render()};
+$('mHome').onclick=()=>{S.mode='home';save();render()};
+$('tBody').addEventListener('click',e=>{const b=e.target.closest('.tick');if(!b)return;
+  const k=S.sel||ymd(new Date()),i=+b.dataset.i,a=new Set(S.done[k]||[]);a.has(i)?a.delete(i):a.add(i);
+  S.done[k]=[...a];prune();save();render()});
+$('week').addEventListener('click',e=>{const b=e.target.closest('.day');if(!b)return;S.sel=b.dataset.k;render();
+  if(innerWidth<860)$('tTitle').scrollIntoView({behavior:'smooth',block:'center'})});
+$('days').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=+b.dataset.d;
+  S.days=S.days.includes(d)?S.days.filter(x=>x!==d):[...S.days,d];save();render()});
+$('when').onchange=e=>{S.time=e.target.value||'07:00';save();render()};
+$('len').onchange=e=>{S.len=+e.target.value;save();render()};
+$('lvl').onchange=e=>{S.lvl=e.target.value;save()};
+$('goal').onchange=e=>{S.goal=e.target.value;save()};
+$('reset').onclick=()=>{const k=S.sel||ymd(new Date());delete S.done[k];save();render()};
+
+// --- video: pull still frames locally
+const drop=$('drop');
+['dragover','dragenter'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,()=>drop.classList.remove('over')));
+drop.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)readVideo(f)});
+$('file').onchange=e=>{const f=e.target.files[0];if(f)readVideo(f)};
+function readVideo(file){
+  if(!file.type.startsWith('video/')){status('That file is not a video.');return}
+  status('Reading frames from '+file.name+'…');frames=[];$('frames').innerHTML='';
+  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';
+  const url=URL.createObjectURL(file);v.src=url;
+  v.onerror=()=>{status('This video format could not be read here. Try an MP4, or paste the description instead.');URL.revokeObjectURL(url)};
+  v.onloadedmetadata=async()=>{
+    const N=8,dur=v.duration||0;if(!isFinite(dur)||dur<=0){v.onerror();return}
+    const cv=document.createElement('canvas'),w=640,h=Math.round(w*(v.videoHeight||360)/(v.videoWidth||640));cv.width=w;cv.height=h;
+    const ctx=cv.getContext('2d');
+    for(let i=0;i<N;i++){
+      await new Promise(r=>{v.onseeked=r;v.currentTime=Math.min(dur-0.1,(i+0.5)*dur/N)});
+      ctx.drawImage(v,0,0,w,h);
+      const b=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.72));if(b)frames.push(b);
+      status(`Reading frames… ${i+1} of ${N}`);
+    }
+    URL.revokeObjectURL(url);
+    $('frames').innerHTML='';frames.forEach(b=>{const im=new Image();im.alt='Frame from your video';im.src=URL.createObjectURL(b);$('frames').append(im)});
+    status(`${frames.length} frames ready from a ${Math.round(dur/60*10)/10} min video. Tap Build my plan.`);
+  };
+}
+function status(t){$('status').textContent=t}
+
+// --- ask Claude to build the plan
+function validPlan(p){
+  if(!p||!Array.isArray(p.sessions)||!p.sessions.length)return null;
+  const sessions=p.sessions.slice(0,7).map(s=>({name:String(s.name||'Session').slice(0,60),focus:String(s.focus||'').slice(0,80),
+    items:(Array.isArray(s.items)?s.items:[]).slice(0,10).map(it=>({gym:String(it.gym||it.home||'Exercise').slice(0,70),home:String(it.home||it.gym||'Exercise').slice(0,70),
+      sets:Math.max(1,Math.min(10,parseInt(it.sets)||3)),reps:String(it.reps||'10').slice(0,24),rest:Math.max(0,Math.min(300,parseInt(it.rest)||60)),cue:String(it.cue||'').slice(0,120)}))})).filter(s=>s.items.length);
+  return sessions.length?{title:String(p.title||'Your plan').slice(0,70),summary:String(p.summary||'').slice(0,240),sessions}:null;
+}
+$('go').onclick=async()=>{
+  const notes=$('notes').value.trim();
+  if(!frames.length&&!notes){status('Add a video or paste its description first.');return}
+  if(!S.days.length){status('Pick at least one training day.');return}
+  const sample=await claude.use('sample');
+  if(!sample){status('Plan building with Claude is not available in this view. Your starter plan is still scheduled.');return}
+  const go=$('go');go.disabled=true;go.textContent='Watching your video…';
+  let imgs=[];try{const lim=await sample.limits();if(lim&&lim.images)imgs=frames}catch(e){}
+  const prompt=`You are a certified strength coach. From the workout video frames (if any) and the notes below, identify the exercises shown or described, then build a weekly training plan.
+Person: level ${S.lvl}, goal "${S.goal}", ${S.days.length} training days a week, ${S.len} minutes per session, currently training at ${S.mode}.
+Make ${Math.min(S.days.length,4)} distinct sessions that rotate across their training days. Keep the video's exercises at the core, fill gaps for balance, and fit each session in ${S.len} minutes.
+For every exercise give both a gym version and a home version (bodyweight or household items, no machines).
+Notes from the person about the video:
+"""${notes.slice(0,6000)||'(none, use the frames)'}"""
+${imgs.length?`${imgs.length} frames from the video are attached in order.`:'No frames attached.'}
+Reply with JSON only, no prose: {"title":"short plan name","summary":"one sentence on what the video showed and how the plan uses it","sessions":[{"name":"short name","focus":"muscles or aim","items":[{"gym":"exercise","home":"exercise","sets":3,"reps":"8-10","rest":90,"cue":"one short form cue"}]}]}`;
+  try{
+    status(imgs.length?'Claude is studying the frames…':'Claude is reading your notes…');
+    let raw;
+    try{raw=await sample.json(prompt,{images:imgs,modelTier:'complex'})}
+    catch(e){if(e&&e.code&&e.code!=='parse_error'&&e.code!=='invalid_json')throw e;
+      const r=await sample(prompt,{images:imgs,modelTier:'complex'});const m=r.text.match(/\{[\s\S]*\}/);raw=m?JSON.parse(m[0]):null}
+    const p=validPlan(raw);
+    if(!p){status('Claude could not make a plan from that. Try adding a description of the video.');return}
+    S.plan=p;S.sel=null;save();render();
+    status(`Done: ${p.sessions.length} sessions scheduled on ${S.days.length} days a week.`);
+    $('tTitle').scrollIntoView({behavior:'smooth',block:'center'});
+  }catch(e){
+    status(e&&e.code==='not_granted'?'Claude access was not allowed, so your current plan stays.':e&&e.code==='rate_limited'?'Too many requests right now. Try again in a minute.':'Something went wrong building the plan. Try again.');
+  }finally{go.disabled=false;go.textContent='Build my plan'}
+};
+
+// --- calendar export (.ics, repeating weekly per training day)
+function buildICS(){
+  const [hh,mm]=S.time.split(':').map(Number),pad=n=>String(n).padStart(2,'0');
+  const by=['SU','MO','TU','WE','TH','FR','SA'],now=new Date(),out=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Clip to plan//EN'];
+  const stamp=now.getUTCFullYear()+pad(now.getUTCMonth()+1)+pad(now.getUTCDate())+'T'+pad(now.getUTCHours())+pad(now.getUTCMinutes())+'00Z';
+  const icsEsc=s=>String(s).replace(/[\\;,]/g,m=>'\\'+m).replace(/\n/g,'\\n');
+  // one event per date for 4 weeks so rotating sessions stay correct
+  for(let i=0;i<28;i++){const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+i),s=sessionFor(d);if(!s)continue;
+    const st=new Date(d.getFullYear(),d.getMonth(),d.getDate(),hh,mm),en=new Date(st.getTime()+S.len*6e4);
+    const f=x=>x.getFullYear()+pad(x.getMonth()+1)+pad(x.getDate())+'T'+pad(x.getHours())+pad(x.getMinutes())+'00';
+    const desc=s.items.map(it=>`${it[S.mode]}: ${it.sets} x ${it.reps}, rest ${it.rest}s`).join('\n');
+    out.push('BEGIN:VEVENT','UID:'+ymd(d)+'-'+Math.random().toString(36).slice(2)+'@clip2plan','DTSTAMP:'+stamp,'DTSTART:'+f(st),'DTEND:'+f(en),
+      'SUMMARY:'+icsEsc(`${s.name} (${S.mode==='home'?'Home':'Gym'})`),'DESCRIPTION:'+icsEsc(desc),
+      'BEGIN:VALARM','TRIGGER:-PT15M','ACTION:DISPLAY','DESCRIPTION:Workout in 15 minutes','END:VALARM','END:VEVENT');}
+  out.push('END:VCALENDAR');return out.join('\r\n');
+}
+$('ics').onclick=async()=>{
+  const txt=buildICS(),dl=await claude.use('downloads');
+  if(dl){try{await dl.save({filename:'workout-plan.ics',data:new Blob([txt],{type:'text/calendar'})});
+    $('icsNote').textContent='Saved workout-plan.ics: open it to add the next 4 weeks of sessions, each with a 15-minute reminder.';return}catch(e){}}
+  $('icsText').hidden=false;$('icsText').textContent=txt;
+  try{await navigator.clipboard.writeText(txt);$('icsNote').textContent='Calendar text copied. Paste it into a file named workout-plan.ics and open it.'}
+  catch(e){$('icsNote').textContent='Copy the text below into a file named workout-plan.ics and open it to add your sessions.'}
+};
+
+// --- start
+local();render();
+(async()=>{
+  const [d,u]=await Promise.all([claude.use('db'),claude.use('user')]);
+  if(!d||!u)return;
+  try{const id=await u.id();if(!id)return;db=d;docRef=db.doc('data/users/'+id+'/plan');
+    const snap=await docRef.get();
+    if(snap.exists){const v=snap.data();if(v&&v.plan){S={...S,...JSON.parse(JSON.stringify(v)),sel:S.sel};render()}}
+  }catch(e){docRef=null}
+})();
+}
+</script>
+</body>
+</html>
